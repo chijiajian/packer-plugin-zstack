@@ -59,6 +59,57 @@ start_pre() {
 }
 SERVICE
 chmod 0755 etc/init.d/management
+# An independent OpenRC service waits for K3s without blocking console login.
+(cd /bundle && sha256sum -cs /build/bundle.sha256 && sha256sum -cs SHA256SUMS)
+mkdir -p opt
+mv /bundle opt/capz
+install -m 0755 /build/install.sh usr/local/sbin/capz-install
+install -m 0644 /build/readiness.sh usr/local/sbin/capz-readiness
+install -m 0644 /build/plan etc/capz-plan
+cp /build/bundle.sha256 etc/capz.sha256
+cp -r /build/stages etc/capz-stages
+# A clock older than the build by over one day needs operator intervention.
+echo $(( $(date -u +%s) - 86400 )) >etc/capz-epoch
+cat >etc/capz-probe.yaml <<'PROBE'
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  namespace: cert-manager
+  name: capz-probe
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  namespace: cert-manager
+  name: capz-probe
+spec:
+  secretName: capz-probe
+  dnsNames: [capz-probe.cert-manager.svc]
+  issuerRef:
+    name: capz-probe
+    kind: Issuer
+PROBE
+(cd /target && sha256sum etc/capz-plan etc/capz-probe.yaml etc/capz-epoch etc/capz-stages/*.yaml |
+    sed 's|  etc/|  /etc/|' >etc/capz-plan.sha256)
+cat >etc/init.d/capz <<'SERVICE'
+#!/sbin/openrc-run
+command=/usr/local/sbin/capz-install
+command_background=yes
+pidfile=/run/capz-install.pid
+output_log=/var/log/capz.log
+error_log=/var/log/capz.log
+depend() {
+    need management
+}
+start_pre() {
+    umask 077
+    touch /var/log/capz.log
+    chmod 0600 /var/log/capz.log
+}
+SERVICE
+chmod 0755 etc/init.d/capz
 
 # The protected VM console is the only place to set a per-instance password.
 # No network login service and no automatic platform registration.
@@ -86,7 +137,7 @@ enable() {
 }
 enable sysinit devfs dmesg mdev hwdrivers
 enable boot modules hwclock sysctl hostname bootmisc machine-id cgroups networking
-enable default management
+enable default management capz
 enable shutdown killprocs savecache mount-ro
 
 # No construction VM or builder login is used. Remove installation artifacts,
