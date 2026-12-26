@@ -13,7 +13,8 @@ HERE = Path(__file__).resolve().parent
 LOCK = HERE / "base.lock"
 ALPINE = "https://dl-cdn.alpinelinux.org/alpine/v3.23/"
 K3S = "https://github.com/k3s-io/k3s/releases/download/"
-SCRIPTS = ("base.lock", "first-boot.sh", "sanitize.sh", "checks/identity.sh", "checks/management-api.sh")
+SCRIPTS = ("base.lock", "first-boot.sh", "sanitize.sh", "checks/identity.sh", "checks/management-api.sh",
+           "install.sh", "readiness.sh")
 
 
 def digest(path):
@@ -89,7 +90,56 @@ def verify(cache, files):
             raise ValueError(f"cache checksum mismatch: {name}")
 
 
-def build(cache, image, output):
+# SHA-256 of the independently reproduced 8.2 SHA256SUMS, pinned in source.
+BUNDLE_HASH = "f1297f1581883074e0da9628b5108c23441613a9ab946df2db98312eca2bd6c4"
+
+
+def plan(bundle, staged):
+    import yaml
+
+    sums = bundle / "SHA256SUMS"
+    if digest(sums) != BUNDLE_HASH:
+        raise ValueError("unexpected management release")
+    files = {name: (sha, None) for sha, name in
+             (line.split("  ") for line in sums.read_text().splitlines())}
+    files["SHA256SUMS"] = (BUNDLE_HASH, None)
+    verify(bundle, files)
+    manifests = staged / "stages"
+    manifests.mkdir()
+    with (staged / "plan").open("w") as output:
+        for path in sorted((bundle / "rendered").glob("*.yaml")):
+            objects = list(yaml.load_all(path.read_bytes(), Loader=yaml.CSafeLoader))
+            for obj in objects:
+                kind, meta = obj["kind"], obj["metadata"]
+                if kind in ("Deployment", "CustomResourceDefinition"):
+                    meta.setdefault("annotations", {})["capz.zstack.io/bundle"] = BUNDLE_HASH
+                    labels = meta.get("labels", {})
+                    version = labels.get("app.kubernetes.io/version", "")
+                    prefix = f"{BUNDLE_HASH}|{version}|"
+                if kind == "Deployment":
+                    container, = obj["spec"]["template"]["spec"]["containers"]
+                    value = prefix + container["image"] + "|Never"
+                elif kind == "CustomResourceDefinition":
+                    spec = obj["spec"]
+                    value = prefix + labels.get("cluster.x-k8s.io/v1beta2", "") + "|" + spec["scope"] + "|"
+                    for v in spec["versions"]:
+                        value += f'{v["name"]}:{str(v["served"]).lower()}:{str(v["storage"]).lower()},'
+                elif kind.endswith("WebhookConfiguration"):
+                    endpoint, = {(w["clientConfig"]["service"]["namespace"], w["clientConfig"]["service"]["name"])
+                                 for w in obj["webhooks"]}
+                    print(path.stem, "Endpoint", *endpoint, "-", file=output)
+                    value = len(obj["webhooks"])
+                elif kind == "Certificate":
+                    value = "-"
+                else:
+                    continue
+                print(path.stem, kind, meta.get("namespace", "-"), meta["name"], value, file=output)
+            (manifests / path.name).write_text(json.dumps(
+                {"apiVersion": "v1", "kind": "List", "items": objects}, sort_keys=True, separators=(",", ":")))
+    (staged / "bundle.sha256").write_text(BUNDLE_HASH + "  SHA256SUMS\n")
+
+
+def build(cache, image, output, bundle):
     if output.exists() or cache in output.parents:
         raise ValueError("use a new output directory outside the input cache")
     # Only target the newly allocated container. No host mounts or devices.
@@ -104,10 +154,13 @@ def build(cache, image, output):
                 target = staged / name
                 target.parent.mkdir(exist_ok=True)
                 target.write_bytes((HERE / name).read_bytes())
-            hashes = {name: digest(staged / name) for name in SCRIPTS}
+            plan(bundle, staged)
+            hashes = {name: digest(staged / name) for name in (*SCRIPTS, "plan")}
+            hashes["bundle"] = BUNDLE_HASH
             hashes["prepare.py"] = digest(Path(__file__))
             hashes["management.pkr.hcl"] = digest(HERE.parent / "management.pkr.hcl")
             run("docker", "cp", str(staged), f"{cid}:/build")
+        run("docker", "cp", str(bundle), f"{cid}:/bundle")
         run("docker", "cp", str(cache), f"{cid}:/offline")
         run("docker", "start", "-a", cid)
         exit_code = subprocess.check_output([
@@ -138,9 +191,10 @@ def main():
     parser.add_argument("operation", choices=["fetch", "verify", "build"])
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--bundle", type=Path)
     args = parser.parse_args()
-    if args.operation == "build" and not args.output:
-        parser.error("build requires --output")
+    if args.operation == "build" and not (args.output and args.bundle):
+        parser.error("build requires --output and --bundle")
     image, files = parse_lock()
     cache = args.inputs.resolve()
     if args.operation == "fetch":
@@ -148,7 +202,7 @@ def main():
     verify(cache, files)
     print(f"Verified {len(files)} offline inputs", flush=True)
     if args.operation == "build":
-        build(cache, image, args.output.resolve())
+        build(cache, image, args.output.resolve(), args.bundle.resolve())
 
 
 if __name__ == "__main__":

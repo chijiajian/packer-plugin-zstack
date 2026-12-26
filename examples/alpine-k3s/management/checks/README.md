@@ -1,6 +1,6 @@
 # Alpine management image checks
 
-Run from `examples/alpine-k3s`. Use Linux x86_64, Python 3.10+, sqlite3,
+Run from `examples/alpine-k3s`. Use Linux x86_64, Python 3.11+, PyYAML with libyaml, strace, sqlite3,
 curl, Docker and Packer 1.9.4 (built-in null builder). Keep the cache and
 artifacts outside the checkout. No cloud credentials are used.
 
@@ -11,10 +11,15 @@ set -eu
 export CHECKPOINT_DISABLE=1
 work=$(mktemp -d)
 python3 -B -m unittest discover -s management/checks
+management/checks/install.sh
 python3 -B management/prepare.py fetch --inputs "$work/inputs"
 python3 -B management/prepare.py verify --inputs "$work/inputs"
-packer validate -var inputs="$work/inputs" -var output="$work/release" management.pkr.hcl
-packer build -var inputs="$work/inputs" -var output="$work/release" management.pkr.hcl
+# UPSTREAM and PROVIDER_RELEASE are independently verified local sources.
+management/checks/bundle.sh "$work/inputs" "$UPSTREAM" "$PROVIDER_RELEASE" "$work/checked"
+set -- -var inputs="$work/inputs" -var bundle="$work/checked/bundle" \
+    -var output="$work/release" management.pkr.hcl
+packer validate "$@"
+packer build "$@"
 qemu-img check "$work/release/management.qcow2"
 ```
 
@@ -30,10 +35,44 @@ marker before packaging. The null builder writes the independent disk
 and `management.json` via shell-local. The JSON includes the SHA-256 of
 this disk. Filesystem UUIDs and timestamps vary across builds.
 
+## Admission and recovery
+
+The build pins the digest of the complete bundle inventory. It adds a release
+annotation to Deployments and CRDs in the generated installation stages.
+The original bundle stays intact under `/opt/capz`. The management guest
+never runs clusterctl, and never applies the workload CNI. Its background
+OpenRC service `capz` uses only the instance-local K3s admin identity.
+The management clock must have a valid UTC hardware clock, agree with it
+within five minutes and be no older than the day before the build. This
+checks plausibility. The host still needs a trustworthy clock.
+
+1. From the protected console inspect `cat /var/lib/capz-install/status`
+   and `tail -30 /var/lib/capz-install/events`. Each line includes UTC,
+   seconds since boot and the stage. The same stage messages go to ttyS0.
+   Allow 20 minutes for API startup, 10 minutes for DNS and 15 minutes per
+   controller stage on slow guests. Advance only after the current boot
+   has `/run/capz-ready`, the API is live and the seven-object server dry
+   run succeeds. Do not grant access or register a platform beforehand.
+   This is an operational gate for trusted administrators.
+2. On a blocked stage retain the event record. Check the reported
+   prerequisite, image cache, local certificate or webhook endpoints.
+   A version conflict requires a reviewed upgrade or restoration, never
+   force an update. After repair and once the original installer has exited,
+   run `capz-install` as root. A stale lock after a forced stop can be cleared
+   by a clean reboot. Existing resources are read first and the installer
+   only attempts creates. It never applies an update. A reboot checks current
+   state even when the previous persistent status was ready.
+3. Confirm the `cert-manager/capz-probe` Certificate is Ready and run
+   `k3s kubectl create --dry-run=server --validate=strict -f /opt/capz/validation.yaml -o name`.
+   On a fresh cluster `k3s kubectl get zstackclusters,zstackmachines -A -o name`
+   should stay empty. Reserve the synthetic demo names in the default
+   namespace for this check. A successful restart appends a new ready
+   event without any intervening create event.
+
 ## Isolated boot
 
 1. Use two new QCOW2 overlays backed by the read-only artifact. For each
-   use an x86_64 BIOS VM, two vCPUs, 3 GiB memory, VirtIO disk and one
+   use an x86_64 BIOS VM, four vCPUs, 6 GiB memory, VirtIO disk and one
    VirtIO NIC. Provide an isolated network with DHCPv4 including a default
    router. No external traffic or platform credentials are needed. Do not
    attach registration media. Restrict the graphical console to the
