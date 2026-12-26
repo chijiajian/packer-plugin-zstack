@@ -1,0 +1,124 @@
+{
+  "images": [
+    {
+      "config": "sha256:4ad92d437c956a625db81b6d3d669956a5a275e9db3966abbb2e92718de4dfd4",
+      "manifest": "sha256:3eba6eb95b51b337bf255ecaf5c669b4b2ba04f9f813aa89785aa6853ecf9817",
+      "name": "quay.io/calico/calico:v3.33.0"
+    },
+    {
+      "config": "sha256:93e6f0b640645b62626a00c55e5252c361bc3166bf695c4b385cbea4d045fb69",
+      "manifest": "sha256:224903e17a8d0588a6b9781331bd64935b0ef741a4208043f7dd9fcc834fc7cd",
+      "name": "quay.io/calico/node:v3.33.0"
+    },
+    {
+      "config": "sha256:d4cd73c87e181c2243e4a13b5e0eaae461b6588e439f5d5148517f5b0986bc24",
+      "manifest": "sha256:ae6464c7d8ffae03f2f26ed411a5b69e91baf31d8d538923645459f4f301a917",
+      "name": "quay.io/calico/third-party-cni-plugins:v3.33.0"
+    },
+    {
+      "config": "sha256:520212b8b0fcd9309d7362d592f513b72880fa5a4e9e8b91442e7ee3b622c6a9",
+      "manifest": "sha256:1ba6f47265602e2e50a9c4669e3a955e4298a0d30dc82f39293d4bf1a851e0ff",
+      "name": "registry.k8s.io/coredns/coredns:v1.14.6"
+    },
+    {
+      "config": "sha256:3e0d9138669908f438c06993e9a6815bbd8c05411b8e9acfc297b3c8b017c28c",
+      "manifest": "sha256:caec39cad3b12c26600baf6e67ba811ac15d28a9288d0ccdfffb4b318992c3bb",
+      "name": "registry.k8s.io/e2e-test-images/busybox:1.36.1-1"
+    },
+    {
+      "config": "sha256:270fbeb69717150d82de2f31e6d6a93a6a60f8843d63df68cebe33c4b59c5f78",
+      "manifest": "sha256:1f445fa5dd06b08f3c0cf9f46e2891e9bc66cbf7e0b9c66627c40658edf4bc98",
+      "name": "registry.k8s.io/etcd:3.7.0-0"
+    },
+    {
+      "config": "sha256:131d89117f3fd9733b883a700dc8134632c5815186ad5bed7462c8749ab9e4a6",
+      "manifest": "sha256:55fa70c47fb577a0e525794aa2e86ea971c9db23e1868489cbb18f35a0680082",
+      "name": "registry.k8s.io/kube-apiserver:v1.37.4"
+    },
+    {
+      "config": "sha256:b01d696f56bbd7a8cc1cb2351e08d0a9ed90bd99cf362e6c7e788788dd0a0df1",
+      "manifest": "sha256:a346b7ada534e3297543f84560b43f981a5d917d52265fc9ba6e4fd4f1170208",
+      "name": "registry.k8s.io/kube-controller-manager:v1.37.4"
+    },
+    {
+      "config": "sha256:18dfcb1bbaa1001d0ce79bc4078340c720dd8237911fdc4f77a85872be782932",
+      "manifest": "sha256:4e7509161ae8680b8ca2a6b14c9dcffb5534235ca63952003d16811a74d582d7",
+      "name": "registry.k8s.io/kube-proxy:v1.37.4"
+    },
+    {
+      "config": "sha256:be22c86e76f2350f9488e7b5fd87fca22bc2779cc698bccd73fbecd5f5da8fe4",
+      "manifest": "sha256:2a9cc683c4076eecd48086cbee19c09d03d9edaf7f85facc83fdb7cb44a79a04",
+      "name": "registry.k8s.io/kube-scheduler:v1.37.4"
+    },
+    {
+      "config": "sha256:4a83b15d3ecfe0d916b2d0a7991bc2854a629b8097017c2ee1ff65b30ae4c07c",
+      "manifest": "sha256:412c4a7219cb8a299a37337f3d87810c5340095322e15594a1637785adad0f17",
+      "name": "registry.k8s.io/pause:3.10.2"
+    }
+  ],
+  "kubeadmImages": [
+    "registry.k8s.io/coredns/coredns:v1.14.6",
+    "registry.k8s.io/etcd:3.7.0-0",
+    "registry.k8s.io/kube-apiserver:v1.37.4",
+    "registry.k8s.io/kube-controller-manager:v1.37.4",
+    "registry.k8s.io/kube-proxy:v1.37.4",
+    "registry.k8s.io/kube-scheduler:v1.37.4",
+    "registry.k8s.io/pause:3.10.2"
+  ],
+  "kubernetes": "v1.37.4",
+  "materials": {
+    "calico.yaml": {
+      "sha256": "2de8f47595fb9c41b3f47d7b767a1f8e72ecf84057af834738ff12689a234da5",
+      "source": "https://raw.githubusercontent.com/projectcalico/calico/v3.33.0/manifests/calico.yaml",
+      "version": "v3.33.0"
+    },
+    "conntrack.deb": {
+      "sha256": "60b9d00b3382fab1d71b7f1ec0a33b21bee6f3a5fbd875fd1aa6e0bf7608fc19",
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/c/conntrack-tools/conntrack_1.4.8-1ubuntu1_amd64.deb",
+      "version": "1:1.4.8-1ubuntu1"
+    },
+    "containerd.deb": {
+      "sha256": "213089e5957d1ea6554b312f8e69869229017fc962ef4f6950228d7160fef2e9",
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/c/containerd-app/containerd_2.2.1-0ubuntu1~24.04.4_amd64.deb",
+      "version": "2.2.1-0ubuntu1~24.04.4"
+    },
+    "cri-tools.deb": {
+      "sha256": "3495fdfb3a30c5bc324845a284aee6fd69ce0f446e1cb21a0548a9ba083fc5b9",
+      "source": "https://pkgs.k8s.io/core:/stable:/v1.37/deb/amd64/cri-tools_1.37.0-1.2_amd64.deb",
+      "version": "1.37.0-1.2"
+    },
+    "kubeadm.deb": {
+      "sha256": "6d3d87649c87bd049ed36a924a8e0db67952f925c07d2e84274f5c746fce947c",
+      "source": "https://pkgs.k8s.io/core:/stable:/v1.37/deb/amd64/kubeadm_1.37.4-1.1_amd64.deb",
+      "version": "1.37.4-1.1"
+    },
+    "kubectl.deb": {
+      "sha256": "c739d848a3f7bad922a769e881e41f0262c5d8fbe49db14d79b49abccf278aa6",
+      "source": "https://pkgs.k8s.io/core:/stable:/v1.37/deb/amd64/kubectl_1.37.4-1.1_amd64.deb",
+      "version": "1.37.4-1.1"
+    },
+    "kubelet.deb": {
+      "sha256": "4c57e7f9edf87cfb0bd4cdaad6c6fdf1a999d546eaf3cfbc147738f5c2475dcb",
+      "source": "https://pkgs.k8s.io/core:/stable:/v1.37/deb/amd64/kubelet_1.37.4-1.1_amd64.deb",
+      "version": "1.37.4-1.1"
+    },
+    "kubernetes-cni.deb": {
+      "sha256": "4cd72d8cef4499d3dc410874287b40e8b4241e0772938c5820cbee37986c1d93",
+      "source": "https://pkgs.k8s.io/core:/stable:/v1.37/deb/amd64/kubernetes-cni_1.9.1-1.1_amd64.deb",
+      "version": "1.9.1-1.1"
+    },
+    "runc.deb": {
+      "sha256": "6ddd64ed7ef1693dd95620a2b1148a4187ef4fe0819c3c3049fad9385ecfd5dc",
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/r/runc-app/runc_1.3.4-0ubuntu1~24.04.1_amd64.deb",
+      "version": "1.3.4-0ubuntu1~24.04.1"
+    },
+    "socat.deb": {
+      "sha256": "46e854289b6b1c97e28be5d9293bea61e8633d00d6a65d9513f019c7232696fe",
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/s/socat/socat_1.8.0.0-4ubuntu0.1_amd64.deb",
+      "version": "1.8.0.0-4ubuntu0.1"
+    }
+  },
+  "platform": "linux/amd64",
+  "probe": "registry.k8s.io/e2e-test-images/busybox:1.36.1-1",
+  "sandbox": "registry.k8s.io/pause:3.10.2"
+}
