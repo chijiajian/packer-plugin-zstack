@@ -1,0 +1,44 @@
+{
+  "platform": "linux/amd64",
+  "sources": {
+    "v1.15.1": "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.15.1/",
+    "v1.21.3": "https://github.com/cert-manager/cert-manager/releases/download/v1.21.3/",
+    "k3s": "https://github.com/k3s-io/k3s/releases/download/v1.37.4%2Bk3s1/",
+    "zstack": "infrastructure-zstack/v0.1.0"
+  },
+  "sha256": {
+    "v1.15.1/clusterctl-linux-amd64": "861c8f60bf400fe1a809ea055cbeff8684d842675df43146d540b15cf4c8591b",
+    "v1.15.1/metadata.yaml": "82a36f78f0e16b547b23de41e2bceb0e8349de5188ec9eb5f7780b5d8cb5177d",
+    "v1.15.1/core-components.yaml": "5e071a7813d8243614c34ff5d060d95b844edc20703b356696d175350c488966",
+    "v1.15.1/bootstrap-components.yaml": "5a8fc5d650ade99232f05e8613652dd3c49880328e86bcd4c986dd8196487d3d",
+    "v1.15.1/control-plane-components.yaml": "9967f212812a55d444c3109e7ab44bb8649c06dc77236ba061c59840e74d09b1",
+    "v1.21.3/cert-manager.yaml": "c04a51295adda2b1a775146751f973e787190778c7f35180861d9678876e5c74",
+    "oci/upstream-linux-amd64.oci.tar": "754783174f59b3977d27cc92f503d7e0a75c0dec37f99e444d4a56a4607e5a73"
+  },
+  "base.lock": "7cb4da6e1a3d6e18d7f93df906102e1c5a9934724b0294876f8191a742835359",
+  "zstack/SHA256SUMS": "d0a761b6698118f2edc776281ac568f97620e911a111eb79039322d6b0da997d",
+  "images": {
+    "k3s": {
+      "docker.io/rancher/klipper-helm:v0.14.2-build20261207": "sha256:4b6238e7a208492f6d937c45fb6a0d2ff6d116990d401e8caf782b8d32e79285",
+      "docker.io/rancher/klipper-lb:v0.4.18": "sha256:29728ee626d549d03d7c83523d4992a4299fbf7fab13e3879ab4889f8811c169",
+      "docker.io/rancher/local-path-provisioner:v0.0.38": "sha256:0f06f43fe58c1aa24fc9d62efd8f6fffe62afa6204f026e5882313991bcb4af7",
+      "docker.io/rancher/mirrored-coredns-coredns:1.15.0": "sha256:3429e3bbffb1e839470c4a3541d4d78aca84a1394c75a539d0200c58c63196ac",
+      "docker.io/rancher/mirrored-library-busybox:1.38.0": "sha256:f97baa533a26513c453a362be331a43eb60214302f449c16571b23cea141dce4",
+      "docker.io/rancher/mirrored-library-traefik:3.8.1": "sha256:e1d45b296671d073a266f249c184794d4eae5cfead1abdd91ac2625725f7cc97",
+      "docker.io/rancher/mirrored-metrics-server:v0.9.1": "sha256:4dbfba731a021437b4cab5ba2092569edbd898030c27d10c6ec85e03b63789f6",
+      "docker.io/rancher/mirrored-pause:3.10.2": "sha256:412c4a7219cb8a299a37337f3d87810c5340095322e15594a1637785adad0f17"
+    },
+    "upstream": {
+      "quay.io/jetstack/cert-manager-acmesolver:v1.21.3": "sha256:5d9c98380d108c34fba252ce675857a9b63e00271ecb64ecfa7f58626723dac0",
+      "quay.io/jetstack/cert-manager-cainjector:v1.21.3": "sha256:165691f631d61931a27e4fbbb82bbed8205431d0446b3c14d170081aeff75f0a",
+      "quay.io/jetstack/cert-manager-controller:v1.21.3": "sha256:9b262e9493ab3e0daebc2c9cfbddc6df68b9ac91afc036a759584f3d49d607e5",
+      "quay.io/jetstack/cert-manager-webhook:v1.21.3": "sha256:fc2845cc042ab57c8b98c5ff62462d50dcd5d8d3302f9e6875cd05042ce1020b",
+      "registry.k8s.io/cluster-api/cluster-api-controller:v1.15.1": "sha256:961ac96c8e9ce6ac53b1005299e1f5498112dbe51855bcbb9087d9c796e5717f",
+      "registry.k8s.io/cluster-api/kubeadm-bootstrap-controller:v1.15.1": "sha256:016ae2f442dd737667e972f0318d68294135290bead12ec2c3b76111b1d000e6",
+      "registry.k8s.io/cluster-api/kubeadm-control-plane-controller:v1.15.1": "sha256:498fdaa7ea5d754d83f1dd73ce96bd9d96515604acc89bd53959baeb6fa0da13"
+    },
+    "zstack": {
+      "registry.invalid/zstack/capz-controller@sha256:994cc60bd34474853877f3ad86fc62c3000a2c11f68de0b20cdccd96f65ed2cf": "sha256:994cc60bd34474853877f3ad86fc62c3000a2c11f68de0b20cdccd96f65ed2cf"
+    }
+  }
+}
