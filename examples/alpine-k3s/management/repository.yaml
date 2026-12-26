@@ -1,0 +1,15 @@
+# Location inside the management VM. cert-manager is installed separately.
+CLUSTERCTL_DISABLE_VERSIONCHECK: "true"
+providers:
+- name: cluster-api
+  type: CoreProvider
+  url: /opt/capz/repo/cluster-api/v1.15.1/core-components.yaml
+- name: kubeadm
+  type: BootstrapProvider
+  url: /opt/capz/repo/bootstrap-kubeadm/v1.15.1/bootstrap-components.yaml
+- name: kubeadm
+  type: ControlPlaneProvider
+  url: /opt/capz/repo/control-plane-kubeadm/v1.15.1/control-plane-components.yaml
+- name: zstack
+  type: InfrastructureProvider
+  url: /opt/capz/zstack/infrastructure-zstack/v0.1.0/infrastructure-components.yaml
