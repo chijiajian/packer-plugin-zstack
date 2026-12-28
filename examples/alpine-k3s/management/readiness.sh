@@ -99,5 +99,8 @@ certificate_ready() {
 }
 
 admission_ready() {
-    k create --dry-run=server --validate=strict -f validation.yaml -o name >/dev/null
+    k create --dry-run=server --validate=strict -f validation.yaml -o name >/dev/null || return 1
+    if [ -f validation-zsvirt.yaml ]; then
+        k create --dry-run=server --validate=strict -f validation-zsvirt.yaml -o name >/dev/null || return 1
+    fi
 }

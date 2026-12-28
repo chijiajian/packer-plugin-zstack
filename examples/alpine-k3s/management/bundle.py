@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -135,19 +136,48 @@ def offline(home, *command, variables=None):
                                    stderr=subprocess.DEVNULL, timeout=60)
 
 
-def render(out, home, lock):
+CANDIDATE = "v0.2.0"
+CONTROLLER = "registry.invalid/zstack/capz-controller"
+# Same upstream manifest and layer identities, rebuilt as a deterministic OCI archive.
+UPSTREAM_TAR = "2d3c885ac3b98aadc75b456c2d19647b8fc6f16cf0300af15a85f4ff0f769d5a"
+
+
+def unique(pairs):
+    obj = dict(pairs)
+    check(len(pairs) == len(obj), "duplicate key in materials")
+    return obj
+
+
+def candidate_lock(data):
+    lock = json.loads(data, object_pairs_hook=unique)
+    expected = json.loads((HERE/"materials.lock").read_bytes())
+    expected["sources"]["zstack"] = "infrastructure-zstack/" + CANDIDATE
+    expected["sha256"]["oci/upstream-linux-amd64.oci.tar"] = UPSTREAM_TAR
+    pin = lock["zstack/SHA256SUMS"]
+    check(re.fullmatch("[0-9a-f]{64}", pin) and pin not in ("0"*64, expected["zstack/SHA256SUMS"]),
+          "unapproved provider release")
+    expected["zstack/SHA256SUMS"] = pin
+    (_, image), = lock["images"]["zstack"].items()
+    check(re.fullmatch("sha256:[0-9a-f]{64}", image) and image != "sha256:"+"0"*64
+          and image not in expected["images"]["zstack"].values(), "stale controller")
+    expected["images"]["zstack"] = {CONTROLLER+"@"+image: image}
+    check(lock == expected, "unexpected candidate materials")
+    return lock
+
+
+def render(out, home, lock, providers):
     cli = out / "bin/clusterctl"
     config = yaml.safe_load((out / "repository.yaml").read_bytes())
-    check(len(config["providers"]) == len(PROVIDERS), "repository: expected four providers")
+    check(len(config["providers"]) == len(providers), "repository: expected four providers")
     cfg = home / "repository.yaml"
-    for (role, (name, kind, folder)), entry in zip(PROVIDERS.items(), config["providers"]):
+    for (role, (name, kind, folder)), entry in zip(providers.items(), config["providers"]):
         path = Path(folder) / (role + "-components.yaml")
         check(entry == {"name": name, "type": kind, "url": str(ROOT/path)}, f"{role}: repository mapping")
         entry["url"] = str(out/path)
         metadata(out/folder/"metadata.yaml", path.parent.name)
     cfg.write_text(yaml.safe_dump(config))
     raw = {"cert-manager": (out / "cert-manager.yaml").read_bytes()}
-    for role, (name, _, folder) in PROVIDERS.items():
+    for role, (name, _, folder) in providers.items():
         raw[role] = offline(home, cli, "generate", "provider", "--config", cfg,
                             "--"+role, name+":"+Path(folder).name)
     used = set()
@@ -165,13 +195,25 @@ def render(out, home, lock):
     variables["NAMESPACE"] = "default"  # Server-side dry run requires an existing namespace.
     demo = home / "demo.json"
     demo.write_text(json.dumps(variables))
-    sample = offline(home, release/"capz-render", out/PROVIDERS["infrastructure"][2]/"cluster-template.yaml", demo)
-    official = offline(home, cli, "generate", "cluster", "demo", "--config", cfg,
-                       "-i", "zstack:v0.1.0", "-n", "default", "--worker-machine-count=2",
-                       variables=variables)
-    objects = list(yaml.safe_load_all(sample))
-    check(len(objects) == 7 and objects == list(yaml.safe_load_all(official)), "zstack: template mismatch")
-    (out / "validation.yaml").write_bytes(sample)
+    infra = out/providers["infrastructure"][2]
+    flavors = ("cloud", "zsvirt") if infra.name == CANDIDATE else ("",)
+    for flavor in flavors:
+        template = release/"templates/cluster-template.yaml" if flavor else infra/"cluster-template.yaml"
+        args = [flavor] if flavor else []
+        sample = offline(home, release/"capz-render", *args, template, demo)
+        official = offline(home, cli, "generate", "cluster", "demo", "--config", cfg,
+                           "-i", "zstack:"+infra.name, "-n", "default", "--worker-machine-count=2",
+                           *(["--flavor", flavor] if flavor else []), variables=variables)
+        objects = list(yaml.safe_load_all(sample))
+        check(len(objects) == 7 and objects == list(yaml.safe_load_all(official)), "zstack: template mismatch")
+        if flavor:
+            check(objects[1]["kind"] == "ZStackCluster" and objects[1]["spec"]["platform"] == flavor
+                  and objects[1]["spec"]["endpointPolicy"] == "external"
+                  and "controlPlaneEndpoint" not in objects[1]["spec"]
+                  and objects[0]["spec"]["controlPlaneEndpoint"] ==
+                  {"host": variables["ZSTACK_ENDPOINT_HOST"], "port": 6443}, "zstack: unexpected endpoint")
+        name = "validation-zsvirt.yaml" if flavor == "zsvirt" else "validation.yaml"
+        (out / name).write_bytes(sample)
     cni = release / "templates/addons/cni"
     check(sha(cni/"runtime-lock.json") == sha(HERE/"../../kubernetes-node/tests/runtime/lock.json"),
           "Calico: node inventory mismatch")
@@ -181,11 +223,22 @@ def render(out, home, lock):
     match(images, [i["name"] for i in json.loads((cni/"lock.json").read_bytes())["images"]], "Calico")
 
 
-def assemble(base, upstream, release, out, home):
+def assemble(base, upstream, release, out, home, candidate=None):
     out.mkdir()
+    providers = dict(PROVIDERS)
     for file in ("materials.lock", "repository.yaml", "base.lock"):
         shutil.copyfile(HERE/file, out/file)
-    lock = json.loads((out/"materials.lock").read_bytes())
+    if candidate is not None:
+        data = candidate.read_bytes()
+        lock = candidate_lock(data)
+        (out/"materials.lock").write_bytes(data)
+        name, kind, old = providers["infrastructure"]
+        new = "zstack/" + lock["sources"]["zstack"]
+        providers["infrastructure"] = name, kind, new
+        repo = out/"repository.yaml"
+        repo.write_text(repo.read_text().replace(old, new))
+    else:
+        lock = json.loads((out/"materials.lock").read_bytes())
     check(lock["platform"] == "linux/amd64", "management: wrong platform")
     check(sha(out/"base.lock") == lock["base.lock"], "K3s: changed base lock")
     airgap = "k3s-airgap-images-amd64.tar.gz"
@@ -207,11 +260,11 @@ def assemble(base, upstream, release, out, home):
     for name, digest in lock["sha256"].items():
         src = upstream/name
         if name.endswith("metadata.yaml"):
-            for role, (_, _, folder) in PROVIDERS.items():
+            for role, (_, _, folder) in providers.items():
                 if role != "infrastructure":
                     copy(src, out/folder/src.name, digest)
         elif name.endswith("-components.yaml"):
-            copy(src, out/PROVIDERS[src.name.removesuffix("-components.yaml")][2]/src.name, digest)
+            copy(src, out/providers[src.name.removesuffix("-components.yaml")][2]/src.name, digest)
         elif name.endswith("clusterctl-linux-amd64"):
             copy(src, out/"bin/clusterctl", digest, True)
         else:
@@ -220,10 +273,10 @@ def assemble(base, upstream, release, out, home):
     archives = {"k3s": base/airgap, "upstream": out/"upstream.oci.tar", "zstack": out/"zstack/manager.oci.tar"}
     with (out/"images.tsv").open("w") as inventory:
         for kind, archive in archives.items():
-            tag = "registry.invalid/zstack/capz-controller:v0.1.0" if kind == "zstack" else None
+            tag = CONTROLLER+":"+Path(providers["infrastructure"][2]).name if kind == "zstack" else None
             for item in oci(archive, lock["images"][kind], tag):
                 print(kind, *item, sep="\t", file=inventory)
-    render(out, home, lock)
+    render(out, home, lock, providers)
     counts = {"images": sizes[airgap], "tools": sizes["k3s"], "manifests": 0}
     paths = sorted(p for p in out.rglob("*") if p.is_file())
     with (out/"SHA256SUMS").open("w") as sums:
@@ -236,15 +289,19 @@ def assemble(base, upstream, release, out, home):
 
 
 def main():
-    if len(sys.argv) != 5:
-        sys.exit("usage: bundle.sh BASE_INPUTS UPSTREAM PROVIDER_RELEASE NEW_DIRECTORY")
-    base, upstream, release, target = map(Path.absolute, map(Path, sys.argv[1:]))
+    args = sys.argv[1:]
+    candidate = None
+    if len(args) == 6 and args[0] == "--candidate":
+        candidate, args = Path(args[1]), args[2:]
+    if len(args) != 4:
+        sys.exit("usage: bundle.sh [--candidate TRUSTED_LOCK] BASE_INPUTS UPSTREAM PROVIDER_RELEASE NEW_DIRECTORY")
+    base, upstream, release, target = map(Path.absolute, map(Path, args))
     check(not target.exists() and not target.is_symlink(), "output must be new")
     with tempfile.TemporaryDirectory(dir=target.parent) as staging:
         tmp = Path(staging)
         out = tmp/"bundle"
         os.umask(0o022)
-        report = assemble(base, upstream, release, out, tmp)
+        report = assemble(base, upstream, release, out, tmp, candidate)
         out.rename(target)
         print(json.dumps(report))
 
