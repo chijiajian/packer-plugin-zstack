@@ -35,6 +35,32 @@ marker before packaging. The null builder writes the independent disk
 and `management.json` via shell-local. The JSON includes the SHA-256 of
 this disk. Filesystem UUIDs and timestamps vary across builds.
 
+## Dual-platform candidate
+
+The default build keeps the original v0.1.0 release pins. For v0.2.0,
+verify the Provider source build, its complete inventory and executable
+digests against the independently approved release before running any
+bundle tool. Supply a separate protected materials lock. Its structure
+matches `materials.lock`. The changes allowed by `bundle.candidate_lock`
+are the new Provider directory, its inventory hash and OCI digest, and the
+pinned repack of the upstream OCI archive with the same images. All other
+versions and payloads remain fixed. Keep the lock and the approved digest
+outside the input release and the output directory.
+
+```sh
+management/checks/bundle.sh --candidate "$APPROVED_LOCK" "$work/inputs" \
+    "$UPSTREAM" "$PROVIDER_RELEASE" "$work/candidate"
+```
+
+Both runs must agree on inventories and byte counts. Each run compares
+the Cloud and ZSvirt flavor against its corresponding offline Go render.
+After independent review of both runs, pass the approved lowercase SHA256
+of the candidate bundle's `SHA256SUMS` as an additional Packer variable
+`-var candidate_sha256="$APPROVED_DIGEST"` and use
+`-var bundle="$work/candidate/bundle"`. Never obtain the approval value
+from the same untrusted input during the build. Both admission examples
+must pass a server dry run on boot. No example is persisted.
+
 ## Admission and recovery
 
 The build pins the digest of the complete bundle inventory. It adds a release

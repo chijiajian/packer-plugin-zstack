@@ -94,16 +94,23 @@ def verify(cache, files):
 BUNDLE_HASH = "f1297f1581883074e0da9628b5108c23441613a9ab946df2db98312eca2bd6c4"
 
 
-def plan(bundle, staged):
+def plan(bundle, staged, candidate_sha256=None):
     import yaml
 
+    approved = BUNDLE_HASH if candidate_sha256 is None else candidate_sha256
     sums = bundle / "SHA256SUMS"
-    if digest(sums) != BUNDLE_HASH:
+    if digest(sums) != approved:
         raise ValueError("unexpected management release")
     files = {name: (sha, None) for sha, name in
              (line.split("  ") for line in sums.read_text().splitlines())}
-    files["SHA256SUMS"] = (BUNDLE_HASH, None)
+    files["SHA256SUMS"] = (approved, None)
     verify(bundle, files)
+    if candidate_sha256 is not None:
+        from bundle import candidate_lock
+        candidate_lock((bundle/"materials.lock").read_bytes())
+        if not {"validation.yaml", "validation-zsvirt.yaml"} <= files.keys():
+            raise ValueError("missing dual-platform validation")
+
     manifests = staged / "stages"
     manifests.mkdir()
     with (staged / "plan").open("w") as output:
@@ -112,10 +119,10 @@ def plan(bundle, staged):
             for obj in objects:
                 kind, meta = obj["kind"], obj["metadata"]
                 if kind in ("Deployment", "CustomResourceDefinition"):
-                    meta.setdefault("annotations", {})["capz.zstack.io/bundle"] = BUNDLE_HASH
+                    meta.setdefault("annotations", {})["capz.zstack.io/bundle"] = approved
                     labels = meta.get("labels", {})
                     version = labels.get("app.kubernetes.io/version", "")
-                    prefix = f"{BUNDLE_HASH}|{version}|"
+                    prefix = f"{approved}|{version}|"
                 if kind == "Deployment":
                     container, = obj["spec"]["template"]["spec"]["containers"]
                     value = prefix + container["image"] + "|Never"
@@ -136,10 +143,10 @@ def plan(bundle, staged):
                 print(path.stem, kind, meta.get("namespace", "-"), meta["name"], value, file=output)
             (manifests / path.name).write_text(json.dumps(
                 {"apiVersion": "v1", "kind": "List", "items": objects}, sort_keys=True, separators=(",", ":")))
-    (staged / "bundle.sha256").write_text(BUNDLE_HASH + "  SHA256SUMS\n")
+    (staged / "bundle.sha256").write_text(approved + "  SHA256SUMS\n")
 
 
-def build(cache, image, output, bundle):
+def build(cache, image, output, bundle, candidate_sha256=None):
     if output.exists() or cache in output.parents:
         raise ValueError("use a new output directory outside the input cache")
     # Only target the newly allocated container. No host mounts or devices.
@@ -154,9 +161,9 @@ def build(cache, image, output, bundle):
                 target = staged / name
                 target.parent.mkdir(exist_ok=True)
                 target.write_bytes((HERE / name).read_bytes())
-            plan(bundle, staged)
+            plan(bundle, staged, candidate_sha256)
             hashes = {name: digest(staged / name) for name in (*SCRIPTS, "plan")}
-            hashes["bundle"] = BUNDLE_HASH
+            hashes["bundle"] = BUNDLE_HASH if candidate_sha256 is None else candidate_sha256
             hashes["prepare.py"] = digest(Path(__file__))
             hashes["management.pkr.hcl"] = digest(HERE.parent / "management.pkr.hcl")
             run("docker", "cp", str(staged), f"{cid}:/build")
@@ -192,7 +199,10 @@ def main():
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--bundle", type=Path)
+    parser.add_argument("--candidate-sha256", help="independently approved SHA256 of v0.2.0 bundle/SHA256SUMS")
     args = parser.parse_args()
+    if args.candidate_sha256 is not None and args.operation != "build":
+        parser.error("candidate approval is only used for build")
     if args.operation == "build" and not (args.output and args.bundle):
         parser.error("build requires --output and --bundle")
     image, files = parse_lock()
@@ -202,7 +212,7 @@ def main():
     verify(cache, files)
     print(f"Verified {len(files)} offline inputs", flush=True)
     if args.operation == "build":
-        build(cache, image, args.output.resolve(), args.bundle.resolve())
+        build(cache, image, args.output.resolve(), args.bundle.resolve(), args.candidate_sha256)
 
 
 if __name__ == "__main__":

@@ -1,14 +1,24 @@
 #!/bin/sh
-# checks/bundle.sh BASE_INPUTS UPSTREAM PROVIDER_RELEASE NEW_CHECK_DIRECTORY
+# checks/bundle.sh [--candidate TRUSTED_LOCK] BASE_INPUTS UPSTREAM PROVIDER_RELEASE NEW_CHECK_DIRECTORY
 # Retains bundle/ and two independent normalized inventories and size reports.
 set -eu
+candidate=
+if [ "$#" -eq 6 ] && [ "$1" = --candidate ]; then
+    candidate=$2
+    test -n "$candidate"
+    shift 2
+fi
 [ "$#" -eq 4 ] || { echo "expected BASE_INPUTS UPSTREAM PROVIDER_RELEASE NEW_CHECK_DIRECTORY" >&2; exit 2; }
 m=$(cd "$(dirname "$0")/.." && pwd)
 mkdir "$4"
 tmp=$(mktemp -d "$4/temp.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 for run in first second; do
-    "$m/bundle.sh" "$1" "$2" "$3" "$tmp/$run" > "$4/$run.bytes.json"
+    if [ -n "$candidate" ]; then
+        "$m/bundle.sh" --candidate "$candidate" "$1" "$2" "$3" "$tmp/$run" > "$4/$run.bytes.json"
+    else
+        "$m/bundle.sh" "$1" "$2" "$3" "$tmp/$run" > "$4/$run.bytes.json"
+    fi
     (cd "$tmp/$run" && sha256sum --quiet -c SHA256SUMS && cd zstack && sha256sum --quiet -c SHA256SUMS)
 done
 cmp "$tmp/first/SHA256SUMS" "$tmp/second/SHA256SUMS"
@@ -38,6 +48,11 @@ for run in ("first", "second"):
                 records[key] = obj
     records["template"] = list(yaml.safe_load_all((root/"validation.yaml").read_bytes()))
     bundle.check(len(records["template"]) == 7, "template count")
+    lock = json.loads((root/"materials.lock").read_bytes())
+    version = Path(lock["sources"]["zstack"]).name
+    if version == bundle.CANDIDATE:
+        records["zsvirt"] = list(yaml.safe_load_all((root/"validation-zsvirt.yaml").read_bytes()))
+        bundle.check(len(records["zsvirt"]) == 7, "missing ZSvirt graph")
     (reports/(run+".json")).write_text(json.dumps(records, sort_keys=True, separators=(",", ":")))
     totals = json.loads((reports/(run+".bytes.json")).read_bytes())
     sizes = {"tools": (base/"k3s").stat().st_size,
@@ -69,11 +84,11 @@ bundle.match(used, {"hook:1", "init:1", "solver:1"}, "Job")
 for name in sorted(used):
     reject("missing "+name, name, bundle.match, used-{name}, used, "Job")
 meta = temp/"metadata.yaml"
-meta.write_text((root/"zstack/infrastructure-zstack/v0.1.0/metadata.yaml").read_text().replace("v1beta2", "v1beta1"))
-reject("metadata", "contract", bundle.metadata, meta, "v0.1.0")
+meta.write_text((root/"zstack/infrastructure-zstack"/version/"metadata.yaml").read_text().replace("v1beta2", "v1beta1"))
+reject("metadata", "contract", bundle.metadata, meta, version)
 expected = json.loads((root/"materials.lock").read_bytes())["images"]["zstack"]
 archive = root/"zstack/manager.oci.tar"
-alias = "registry.invalid/zstack/capz-controller:v0.1.0"
+alias = bundle.CONTROLLER+":"+version
 with tarfile.open(archive) as source:
     for bad in ("platform", "blob"):
         with tarfile.open(temp/"image.tar", "w") as edited:

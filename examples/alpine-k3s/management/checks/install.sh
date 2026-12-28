@@ -31,6 +31,7 @@ k() {
             ;;
         "-n cert-manager wait "*) [ "$fault" != certificate ] ;;
         "create --dry-run=server --validate=strict -f validation.yaml -o name") [ "$fault" != admission ] ;;
+        "create --dry-run=server --validate=strict -f validation-zsvirt.yaml -o name") [ "$fault" != zsvirt ] ;;
         *) exit 2 ;;
     esac
 }
@@ -63,6 +64,8 @@ reject bootstrap bootstrap 4
 reject control-plane control-plane 5
 reject infrastructure infrastructure 6
 reject admission admission 6
+touch validation-zsvirt.yaml
+reject zsvirt admission 6
 for n in 1 2; do
     fault=none sh install
     grep -q ' ready$' run/capz-ready

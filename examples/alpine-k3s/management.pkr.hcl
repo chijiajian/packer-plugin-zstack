@@ -11,6 +11,12 @@ variable "bundle" {
   description = "Absolute path to the verified offline management bundle"
 }
 
+variable "candidate_sha256" {
+  type        = string
+  description = "Independently approved v0.2.0 bundle SHA256SUMS digest. Empty selects the pinned v0.1 release"
+  default     = ""
+}
+
 variable "output" {
   type        = string
   description = "Absolute path to a new output directory"
@@ -27,8 +33,14 @@ build {
       BASE_DIR    = path.root
       BASE_INPUTS = var.inputs
       BUNDLE      = var.bundle
+      CANDIDATE   = var.candidate_sha256
       BASE_OUTPUT = var.output
     }
-    inline = ["python3 \"$BASE_DIR/management/prepare.py\" build --inputs \"$BASE_INPUTS\" --bundle \"$BUNDLE\" --output \"$BASE_OUTPUT\""]
+    inline = [
+      "set -eu",
+      "set --",
+      "if [ -n \"$CANDIDATE\" ]; then set -- --candidate-sha256 \"$CANDIDATE\"; fi",
+      "python3 \"$BASE_DIR/management/prepare.py\" build --inputs \"$BASE_INPUTS\" --bundle \"$BUNDLE\" --output \"$BASE_OUTPUT\" \"$@\"",
+    ]
   }
 }
