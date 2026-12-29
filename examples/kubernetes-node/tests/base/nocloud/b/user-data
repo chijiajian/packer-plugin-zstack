@@ -1,0 +1,4 @@
+#cloud-config
+preserve_hostname: false
+runcmd:
+  - 'echo first-boot >> /var/lib/node-demo-first-boot.log'
